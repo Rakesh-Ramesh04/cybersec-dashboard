@@ -318,14 +318,35 @@ function parseFilings(data){
     });
     if(!filings.length)return null;
 
+    // In 10-Q XBRL filings, the income statement includes BOTH the single-quarter
+    // (3-month) and the year-to-date (cumulative) revenue under the same concept tag.
+    // We need the quarterly figure, which is always the SMALLEST value for a given
+    // revenue concept. We search precise total-revenue tags first to avoid matching
+    // segment breakdowns like ProductRevenue or ServiceRevenue.
     function findRev(ic){
-        const keys=['Revenue','Revenues','SalesRevenueNet','RevenueFromContract'];
-        for(const item of ic){
-            const c=(item.concept||'').toLowerCase(),l=(item.label||'').toLowerCase();
-            if(keys.some(k=>c.includes(k.toLowerCase())||l.includes(k.toLowerCase()))){
-                if(item.value&&item.value>0)return item.value;
+        const tags=[
+            'revenuefromcontractwithcustomerexcludingassessedtax',
+            'revenuefromcontractwithcustomerincludingassessedtax',
+            'revenues',
+            'salesrevenuenet',
+            'revenuefromcontractwithcustomer'
+        ];
+        // Pass 1: match specific total-revenue XBRL concepts
+        for(const tag of tags){
+            const vals=[];
+            for(const item of ic){
+                const c=(item.concept||'').toLowerCase().replace(/[^a-z]/g,'');
+                if(c.includes(tag)&&item.value>0)vals.push(item.value);
             }
+            if(vals.length)return Math.min(...vals); // min = quarterly, not YTD
         }
+        // Pass 2: match by label (fallback)
+        const labelHits=[];
+        for(const item of ic){
+            const l=(item.label||'').toLowerCase().trim();
+            if((/^(total\s+)?(net\s+)?revenues?$/.test(l))&&item.value>0)labelHits.push(item.value);
+        }
+        if(labelHits.length)return Math.min(...labelHits);
         return null;
     }
 
