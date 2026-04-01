@@ -318,12 +318,11 @@ function parseFilings(data){
     });
     if(!filings.length)return null;
 
-    // In 10-Q XBRL filings, the income statement includes BOTH the single-quarter
-    // (3-month) and the year-to-date (cumulative) revenue under the same concept tag.
-    // We need the quarterly figure, which is always the SMALLEST value for a given
-    // revenue concept. We search precise total-revenue tags first to avoid matching
-    // segment breakdowns like ProductRevenue or ServiceRevenue.
-    function findRev(ic){
+    // Extract the raw revenue from a filing's income statement.
+    // IMPORTANT: Finnhub returns ONE value per concept per filing. For 10-Q filings,
+    // this is the YTD cumulative figure (Q1=3mo, Q2=6mo, Q3=9mo). For 10-K/Q4 it's
+    // the full year. We must subtract to get single-quarter figures.
+    function findRevRaw(ic){
         const tags=[
             'revenuefromcontractwithcustomerexcludingassessedtax',
             'revenuefromcontractwithcustomerincludingassessedtax',
@@ -331,90 +330,99 @@ function parseFilings(data){
             'salesrevenuenet',
             'revenuefromcontractwithcustomer'
         ];
-        // Pass 1: match specific total-revenue XBRL concepts
         for(const tag of tags){
-            const vals=[];
             for(const item of ic){
                 const c=(item.concept||'').toLowerCase().replace(/[^a-z]/g,'');
-                if(c.includes(tag)&&item.value>0)vals.push(item.value);
+                if(c.includes(tag)&&item.value>0)return item.value;
             }
-            if(vals.length)return Math.min(...vals); // min = quarterly, not YTD
         }
-        // Pass 2: match by label (fallback)
         const labelHits=[];
         for(const item of ic){
             const l=(item.label||'').toLowerCase().trim();
             if((/^(total\s+)?(net\s+)?revenues?$/.test(l))&&item.value>0)labelHits.push(item.value);
         }
-        if(labelHits.length)return Math.min(...labelHits);
-        return null;
+        return labelHits.length?labelHits[0]:null;
+    }
+
+    // Build a map of year+quarter -> raw (YTD) revenue
+    const revMap={};
+    for(const f of filings){
+        const r=findRevRaw(f.report.ic);
+        if(r)revMap[f.year+'_'+f.quarter]=r;
+    }
+
+    // Compute single-quarter revenue by subtracting prior quarter's YTD
+    // Q1 raw = quarterly (3mo only), Q2 raw = 6mo YTD, Q3 raw = 9mo YTD, Q4 = 12mo
+    function getQRev(year,quarter){
+        const raw=revMap[year+'_'+quarter];
+        if(!raw)return null;
+        if(quarter===1)return raw; // Q1 is already single-quarter
+        const prevRaw=revMap[year+'_'+(quarter-1)];
+        if(prevRaw&&prevRaw>0){
+            const diff=raw-prevRaw;
+            return diff>0?diff:raw; // safety: if subtraction gives negative, use raw
+        }
+        // No prior quarter available — estimate by dividing by quarter number
+        return raw/quarter;
+    }
+
+    // Get annual revenue for a fiscal year (sum of 4 single-quarter values, or Q4 raw which is full-year)
+    function getAnnualRev(year){
+        // Best: Q4 raw value IS the full-year figure
+        const q4raw=revMap[year+'_4'];
+        if(q4raw)return q4raw;
+        // Otherwise sum Q1-Q4
+        let sum=0,count=0;
+        for(let q=1;q<=4;q++){
+            const qr=getQRev(year,q);
+            if(qr){sum+=qr;count++;}
+        }
+        return count>=3?sum:null; // need at least 3 quarters
     }
 
     const latest=filings[0];
-    const latestRev=findRev(latest.report.ic);
-    if(!latestRev)return null;
+    const latestQRev=getQRev(latest.year,latest.quarter);
+    if(!latestQRev)return null;
 
-    // Find same quarter last year for YoY growth
+    // YoY growth: compare same quarter last year
     let yoyGrowth=null,projection=null;
-    const sameQLY=filings.find(f=>f.quarter===latest.quarter&&f.year===latest.year-1);
-    if(sameQLY){
-        const prevRev=findRev(sameQLY.report.ic);
-        if(prevRev&&prevRev>0){
-            yoyGrowth=((latestRev-prevRev)/prevRev)*100;
-            const nextQLY=filings.find(f=>{
-                if(latest.quarter<4)return f.quarter===latest.quarter+1&&f.year===latest.year-1;
-                return f.quarter===1&&f.year===latest.year;
-            });
-            const base=nextQLY?findRev(nextQLY.report.ic):null;
-            projection=base?(base*(1+yoyGrowth/100)):(latestRev*(1+yoyGrowth/100));
-        }
+    const sameQLYRev=getQRev(latest.year-1,latest.quarter);
+    if(sameQLYRev&&sameQLYRev>0){
+        yoyGrowth=((latestQRev-sameQLYRev)/sameQLYRev)*100;
+        // Project next quarter: apply growth to same quarter last year's next Q
+        const nextQ=latest.quarter<4?latest.quarter+1:1;
+        const nextQYear=latest.quarter<4?latest.year-1:latest.year;
+        const nextQBase=getQRev(nextQYear,nextQ);
+        projection=nextQBase?(nextQBase*(1+yoyGrowth/100)):(latestQRev*(1+yoyGrowth/100));
     }
 
-    // Annual revenue: sum Q1-Q4 of the last complete fiscal year
-    // Determine last complete FY: if latest filing is Q4, that year is complete; otherwise prior year
+    // Annual revenue for last complete FY
     const lastCompleteFY=(latest.quarter===4)?latest.year:latest.year-1;
-    const fyQuarters=filings.filter(f=>f.year===lastCompleteFY);
-    let annualRev=null,annualFY=null;
-    if(fyQuarters.length>=4){
-        let sum=0,valid=true;
-        for(const fq of fyQuarters){const r=findRev(fq.report.ic);if(r)sum+=r;else{valid=false;break;}}
-        if(valid&&sum>0){annualRev=sum;annualFY=lastCompleteFY;}
-    }
-    // Fallback: try the year before if we didn't get 4 quarters
-    if(!annualRev){
-        const prevFYQ=filings.filter(f=>f.year===lastCompleteFY-1);
-        if(prevFYQ.length>=4){
-            let sum=0,valid=true;
-            for(const fq of prevFYQ){const r=findRev(fq.report.ic);if(r)sum+=r;else{valid=false;break;}}
-            if(valid&&sum>0){annualRev=sum;annualFY=lastCompleteFY-1;}
-        }
-    }
+    let annualRev=getAnnualRev(lastCompleteFY),annualFY=lastCompleteFY;
+    if(!annualRev){annualRev=getAnnualRev(lastCompleteFY-1);annualFY=lastCompleteFY-1;}
 
-    // Projected current FY annual revenue:
-    // Take each quarter of current FY that has reported, project remaining using YoY growth
+    // Projected current FY: reported quarters + growth-projected remaining
     let projAnnualRev=null,projFY=null;
     const currentFY=(latest.quarter===4)?latest.year+1:latest.year;
-    const currentFYQ=filings.filter(f=>f.year===currentFY);
-    const priorFYQ=filings.filter(f=>f.year===currentFY-1);
-    if(priorFYQ.length>=4&&yoyGrowth!=null){
-        let sum=0;
+    if(yoyGrowth!=null){
+        let sum=0,valid=true;
         for(let q=1;q<=4;q++){
-            const reported=currentFYQ.find(f=>f.quarter===q);
-            if(reported){const r=findRev(reported.report.ic);sum+=(r||0);}
+            const reported=getQRev(currentFY,q);
+            if(reported){sum+=reported;}
             else{
-                const lastYrQ=priorFYQ.find(f=>f.quarter===q);
-                if(lastYrQ){const r=findRev(lastYrQ.report.ic);sum+=(r||0)*(1+yoyGrowth/100);}
+                const lastYrQ=getQRev(currentFY-1,q);
+                if(lastYrQ){sum+=lastYrQ*(1+yoyGrowth/100);}
+                else valid=false;
             }
         }
-        if(sum>0){projAnnualRev=sum;projFY=currentFY;}
+        if(valid&&sum>0){projAnnualRev=sum;projFY=currentFY;}
     }
-    // Simpler fallback: apply growth to last annual
     if(!projAnnualRev&&annualRev&&yoyGrowth!=null){
         projAnnualRev=annualRev*(1+yoyGrowth/100);
-        projFY=annualFY+1;
+        projFY=(annualFY||lastCompleteFY)+1;
     }
 
-    return{latestRevenue:latestRev,quarter:latest.quarter,year:latest.year,yoyGrowth,projection,
+    return{latestRevenue:latestQRev,quarter:latest.quarter,year:latest.year,yoyGrowth,projection,
            annualRev,annualFY,projAnnualRev,projFY};
 }
 
