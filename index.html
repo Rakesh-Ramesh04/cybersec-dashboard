@@ -340,7 +340,6 @@ function parseFilings(data){
         const prevRev=findRev(sameQLY.report.ic);
         if(prevRev&&prevRev>0){
             yoyGrowth=((latestRev-prevRev)/prevRev)*100;
-            // Project next quarter: find next Q last year and apply growth
             const nextQLY=filings.find(f=>{
                 if(latest.quarter<4)return f.quarter===latest.quarter+1&&f.year===latest.year-1;
                 return f.quarter===1&&f.year===latest.year;
@@ -350,7 +349,52 @@ function parseFilings(data){
         }
     }
 
-    return{latestRevenue:latestRev,quarter:latest.quarter,year:latest.year,yoyGrowth,projection};
+    // Annual revenue: sum Q1-Q4 of the last complete fiscal year
+    // Determine last complete FY: if latest filing is Q4, that year is complete; otherwise prior year
+    const lastCompleteFY=(latest.quarter===4)?latest.year:latest.year-1;
+    const fyQuarters=filings.filter(f=>f.year===lastCompleteFY);
+    let annualRev=null,annualFY=null;
+    if(fyQuarters.length>=4){
+        let sum=0,valid=true;
+        for(const fq of fyQuarters){const r=findRev(fq.report.ic);if(r)sum+=r;else{valid=false;break;}}
+        if(valid&&sum>0){annualRev=sum;annualFY=lastCompleteFY;}
+    }
+    // Fallback: try the year before if we didn't get 4 quarters
+    if(!annualRev){
+        const prevFYQ=filings.filter(f=>f.year===lastCompleteFY-1);
+        if(prevFYQ.length>=4){
+            let sum=0,valid=true;
+            for(const fq of prevFYQ){const r=findRev(fq.report.ic);if(r)sum+=r;else{valid=false;break;}}
+            if(valid&&sum>0){annualRev=sum;annualFY=lastCompleteFY-1;}
+        }
+    }
+
+    // Projected current FY annual revenue:
+    // Take each quarter of current FY that has reported, project remaining using YoY growth
+    let projAnnualRev=null,projFY=null;
+    const currentFY=(latest.quarter===4)?latest.year+1:latest.year;
+    const currentFYQ=filings.filter(f=>f.year===currentFY);
+    const priorFYQ=filings.filter(f=>f.year===currentFY-1);
+    if(priorFYQ.length>=4&&yoyGrowth!=null){
+        let sum=0;
+        for(let q=1;q<=4;q++){
+            const reported=currentFYQ.find(f=>f.quarter===q);
+            if(reported){const r=findRev(reported.report.ic);sum+=(r||0);}
+            else{
+                const lastYrQ=priorFYQ.find(f=>f.quarter===q);
+                if(lastYrQ){const r=findRev(lastYrQ.report.ic);sum+=(r||0)*(1+yoyGrowth/100);}
+            }
+        }
+        if(sum>0){projAnnualRev=sum;projFY=currentFY;}
+    }
+    // Simpler fallback: apply growth to last annual
+    if(!projAnnualRev&&annualRev&&yoyGrowth!=null){
+        projAnnualRev=annualRev*(1+yoyGrowth/100);
+        projFY=annualFY+1;
+    }
+
+    return{latestRevenue:latestRev,quarter:latest.quarter,year:latest.year,yoyGrowth,projection,
+           annualRev,annualFY,projAnnualRev,projFY};
 }
 
 // ═══════════════════════════════════════
@@ -493,6 +537,31 @@ function renderFinancials(sym){
         }
     }
 
+    // Annual revenue — from filings or Finnhub TTM
+    let annRev='N/A',annRevLabel='Annual Revenue',projAnnRev='N/A',projAnnLabel='FY Projection';
+    if(fil&&fil.annualRev){
+        annRev=fmtBig(toUSD(fil.annualRev,cur));
+        annRevLabel=`FY${fil.annualFY} Revenue`;
+    }else if(metric.revenuePerShareTTM&&shares){
+        annRev=fmtBig(toUSD(metric.revenuePerShareTTM*shares*1e6,cur));
+        annRevLabel='Annual Revenue (TTM)';
+    }else if(metric.psTTM&&profile.marketCapitalization){
+        annRev=fmtBig(toUSD((profile.marketCapitalization*1e6)/metric.psTTM,cur));
+        annRevLabel='Annual Revenue (TTM est.)';
+    }
+    // Projected FY revenue
+    if(fil&&fil.projAnnualRev){
+        projAnnRev=fmtBig(toUSD(fil.projAnnualRev,cur));
+        projAnnLabel=`FY${fil.projFY} Projection`;
+    }else if(annRev!=='N/A'){
+        // Fallback: apply YoY growth to annual
+        const growthRate=fil&&fil.yoyGrowth!=null?fil.yoyGrowth:(metric.revenueGrowthTTMYoy!=null?metric.revenueGrowthTTMYoy:null);
+        if(growthRate!=null){
+            const annVal=fil&&fil.annualRev?toUSD(fil.annualRev,cur):(metric.revenuePerShareTTM&&shares?toUSD(metric.revenuePerShareTTM*shares*1e6,cur):null);
+            if(annVal)projAnnRev=fmtBig(annVal*(1+growthRate/100))+' (est)';
+        }
+    }
+
     // 52-week range (convert to USD for ADRs)
     let wk52='';
     if(metric['52WeekHigh']!=null&&metric['52WeekLow']!=null){
@@ -504,6 +573,8 @@ function renderFinancials(sym){
         <div class="financial-item full-width"><div class="financial-label">Latest 10-Q</div><div class="financial-value small">${esc(tenQ)}</div>${epsInfo?'<div class="financial-sub">'+epsInfo+'</div>':''}</div>
         <div class="financial-item"><div class="financial-label">${esc(qRevLabel)}</div><div class="financial-value">${qRev}</div>${growthInfo}</div>
         <div class="financial-item"><div class="financial-label">Next Q Projection</div><div class="financial-value">${projection}</div></div>
+        <div class="financial-item"><div class="financial-label">${esc(annRevLabel)}</div><div class="financial-value">${annRev}</div></div>
+        <div class="financial-item"><div class="financial-label">${esc(projAnnLabel)}</div><div class="financial-value">${projAnnRev}</div></div>
         ${wk52?'<div class="financial-item full-width"><div class="financial-label">52-Week Range</div><div class="financial-value small">'+wk52+'</div></div>':''}
     </div>`;
     el.className='card-section fade-in';
