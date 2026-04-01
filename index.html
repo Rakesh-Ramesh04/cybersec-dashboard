@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberSec Stock Monitor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #060a13;
+            --bg-secondary: #0c1220;
+            --bg-card: #111827;
+            --bg-section: #0d1424;
+            --text-primary: #e5e7eb;
+            --text-secondary: #9ca3af;
+            --text-muted: #6b7280;
+            --accent: #3b82f6;
+            --accent-dim: rgba(59,130,246,0.15);
+            --green: #10b981;
+            --red: #ef4444;
+            --yellow: #f59e0b;
+            --border: rgba(255,255,255,0.06);
+            --border-light: rgba(255,255,255,0.1);
+            --radius: 16px;
+            --radius-sm: 10px;
+        }
+        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+        html{scroll-behavior:smooth}
+        body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;overflow-x:hidden;line-height:1.5}
+        body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse at 20% 0%,rgba(59,130,246,0.08) 0%,transparent 50%),radial-gradient(ellipse at 80% 100%,rgba(139,92,246,0.06) 0%,transparent 50%);pointer-events:none;z-index:0}
+        a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+        ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:var(--bg-secondary)}::-webkit-scrollbar-thumb{background:#2a3045;border-radius:3px}
+
+        .header{position:sticky;top:0;z-index:100;background:rgba(6,10,19,0.88);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--border)}
+        .header-inner{max-width:1600px;margin:0 auto;padding:16px 24px}
+        .header-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+        .header-brand{display:flex;align-items:center;gap:12px}
+        .shield-icon{width:40px;height:40px;background:linear-gradient(135deg,var(--accent),#8b5cf6);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;flex-shrink:0}
+        .header-brand h1{font-size:22px;font-weight:800;letter-spacing:-0.5px;background:linear-gradient(135deg,#fff,#94a3b8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+        .header-brand .subtitle{font-size:12px;color:var(--text-muted);font-weight:400;margin-top:-2px}
+        .header-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+        .search-box{position:relative}
+        .search-box i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:13px}
+        .search-box input{background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 14px 9px 36px;color:var(--text-primary);font-family:inherit;font-size:13px;width:220px;transition:border-color .2s,box-shadow .2s;outline:none}
+        .search-box input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+        .search-box input::placeholder{color:var(--text-muted)}
+        .btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg-secondary);color:var(--text-secondary);font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:all .2s}
+        .btn:hover{background:var(--bg-card);color:var(--text-primary);border-color:var(--border-light)}
+        .sort-select{background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 12px;color:var(--text-secondary);font-family:inherit;font-size:13px;cursor:pointer;outline:none}
+        .sort-select:focus{border-color:var(--accent)}
+        .header-stats{display:flex;align-items:center;gap:20px;margin-top:12px;font-size:12px;color:var(--text-muted);flex-wrap:wrap}
+        .header-stats .stat{display:flex;align-items:center;gap:6px}
+        .dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+        .dot-green{background:var(--green);box-shadow:0 0 6px var(--green)}
+        .dot-red{background:var(--red);box-shadow:0 0 6px var(--red)}
+
+        .progress-container{height:3px;background:var(--bg-secondary);overflow:hidden}
+        .progress-bar{height:100%;background:linear-gradient(90deg,var(--accent),#8b5cf6,var(--accent));background-size:200% 100%;animation:pg 2s linear infinite;transition:width .4s ease;width:0%}
+        @keyframes pg{0%{background-position:0% 0}100%{background-position:200% 0}}
+        .progress-container.done{opacity:0;transition:opacity .5s ease .3s}
+
+        .dashboard{position:relative;z-index:1;max-width:1600px;margin:0 auto;padding:24px}
+        .stock-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+
+        .stock-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;transition:transform .25s,box-shadow .4s,border-color .4s;animation:cfi .5s ease forwards;opacity:0}
+        .stock-card:hover{transform:translateY(-2px)}
+        .stock-card.glow-green{box-shadow:0 0 15px rgba(16,185,129,0.25),0 0 45px rgba(16,185,129,0.08);border-color:rgba(16,185,129,0.2)}
+        .stock-card.glow-red{box-shadow:0 0 15px rgba(239,68,68,0.25),0 0 45px rgba(239,68,68,0.08);border-color:rgba(239,68,68,0.2)}
+        .stock-card.glow-yellow{box-shadow:0 0 15px rgba(245,158,11,0.25),0 0 45px rgba(245,158,11,0.08);border-color:rgba(245,158,11,0.2)}
+        @keyframes cfi{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+        .card-header{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--border)}
+        .card-logo{width:42px;height:42px;border-radius:10px;background:var(--bg-secondary);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;border:1px solid var(--border)}
+        .card-logo img{width:100%;height:100%;object-fit:contain}
+        .card-logo .fallback-icon{font-size:18px;color:var(--text-muted)}
+        .card-company{flex:1;min-width:0}
+        .card-company .name{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .card-company .symbol{font-size:12px;color:var(--text-muted);font-weight:500}
+        .mkt-cap{font-size:11px;color:var(--text-muted);font-weight:600;text-align:right;flex-shrink:0}
+
+        .card-price-section{padding:14px 18px;border-bottom:1px solid var(--border)}
+        .price-row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+        .current-price{font-size:26px;font-weight:800;letter-spacing:-0.5px}
+        .price-arrow{font-size:16px;font-weight:700}
+        .price-change{font-size:13px;font-weight:600}
+        .price-up{color:var(--green)}.price-down{color:var(--red)}.price-flat{color:var(--yellow)}
+        .open-price{margin-top:4px;font-size:12px;color:var(--text-muted)}
+        .open-price span{color:var(--text-secondary);font-weight:500}
+        .price-stats{display:flex;gap:16px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);flex-wrap:wrap}
+        .price-stat{display:flex;flex-direction:column;gap:1px}
+        .price-stat-label{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted)}
+        .price-stat-value{font-size:13px;font-weight:700;color:var(--text-secondary)}
+
+        .card-section{padding:14px 18px;border-bottom:1px solid var(--border)}
+        .card-section:last-child{border-bottom:none}
+        .section-title{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--text-muted);margin-bottom:10px}
+
+        .analyst-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12px}
+        .analyst-row:last-child{margin-bottom:0}
+        .analyst-label{width:72px;flex-shrink:0;color:var(--text-secondary);font-weight:500}
+        .analyst-bar-track{flex:1;height:6px;background:rgba(255,255,255,0.05);border-radius:3px;overflow:hidden}
+        .analyst-bar-fill{height:100%;border-radius:3px;transition:width .8s ease}
+        .bar-strong-buy{background:#059669}.bar-buy{background:var(--green)}.bar-hold{background:var(--yellow)}.bar-sell{background:#f97316}.bar-strong-sell{background:var(--red)}
+        .analyst-count{width:24px;text-align:right;color:var(--text-muted);font-weight:600;font-size:11px}
+
+        .news-item{display:flex;gap:8px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+        .news-item:last-child{margin-bottom:0;border-bottom:none;padding-bottom:0}
+        .news-bullet{margin-top:2px;color:var(--accent);font-size:5px;flex-shrink:0}
+        .news-content{flex:1;min-width:0}
+        .news-headline{font-size:12px;font-weight:500;color:var(--text-secondary);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;transition:color .2s}
+        .news-headline:hover{color:var(--accent)}
+        .news-meta{display:flex;gap:8px;margin-top:3px;font-size:10px;color:var(--text-muted)}
+
+        .financial-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+        .financial-item{background:var(--bg-section);border-radius:8px;padding:10px 12px;border:1px solid var(--border)}
+        .financial-item.full-width{grid-column:1/-1}
+        .financial-label{font-size:10px;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+        .financial-value{font-size:15px;font-weight:700;color:var(--text-primary)}
+        .financial-value.small{font-size:13px;font-weight:600}
+        .financial-sub{font-size:10px;color:var(--text-muted);margin-top:2px}
+
+        .skeleton{background:linear-gradient(90deg,var(--bg-section) 25%,#1a2235 50%,var(--bg-section) 75%);background-size:200% 100%;animation:shim 1.5s ease-in-out infinite;border-radius:6px}
+        @keyframes shim{0%{background-position:200% 0}100%{background-position:-200% 0}}
+        .skeleton-text{height:14px;margin-bottom:8px}.skeleton-text.short{width:60%}.skeleton-text.medium{width:80%}
+        .skeleton-price{height:28px;width:120px;margin-bottom:8px}
+        .skeleton-bar{height:6px;margin-bottom:10px}
+        .skeleton-circle{width:42px;height:42px;border-radius:10px}
+        .loading-section{padding:14px 18px}
+        .loading-section .skeleton-text{margin-bottom:10px}.loading-section .skeleton-text:last-child{margin-bottom:0}
+        .empty-state{text-align:center;padding:16px;color:var(--text-muted);font-size:12px}
+
+        @media(max-width:1200px){.stock-grid{grid-template-columns:repeat(2,1fr)}}
+        @media(max-width:768px){
+            .stock-grid{grid-template-columns:1fr}.header-inner{padding:12px 16px}
+            .header-top{flex-direction:column;align-items:stretch}
+            .header-controls{justify-content:space-between}
+            .search-box input{width:100%}.dashboard{padding:16px}
+            .header-brand h1{font-size:18px}.current-price{font-size:22px}
+            .financial-grid{grid-template-columns:1fr}
+        }
+        @media(max-width:480px){.dashboard{padding:12px}.stock-grid{gap:14px}.card-header,.card-price-section,.card-section{padding:12px 14px}}
+        .hidden{display:none!important}
+        .fade-in{animation:fi .3s ease}@keyframes fi{from{opacity:0}to{opacity:1}}
+        .no-results{grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--text-muted)}
+        .no-results i{font-size:36px;margin-bottom:12px;display:block}
+    </style>
+</head>
+<body>
+<header class="header">
+    <div class="header-inner">
+        <div class="header-top">
+            <div class="header-brand">
+                <div class="shield-icon"><i class="fas fa-shield-halved"></i></div>
+                <div>
+                    <h1>CyberSec Stock Monitor</h1>
+                    <div class="subtitle">Real-time cybersecurity equity tracker</div>
+                </div>
+            </div>
+            <div class="header-controls">
+                <div class="search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="searchInput" placeholder="Search stocks..." autocomplete="off">
+                </div>
+                <select class="sort-select" id="sortSelect">
+                    <option value="mcap-desc" selected>Sort: Market Cap</option>
+                    <option value="name">Sort: Name</option>
+                    <option value="symbol">Sort: Symbol</option>
+                    <option value="price-desc">Sort: Price High-Low</option>
+                    <option value="price-asc">Sort: Price Low-High</option>
+                    <option value="change-desc">Sort: Top Gainers</option>
+                    <option value="change-asc">Sort: Top Losers</option>
+                </select>
+                <button class="btn" id="refreshBtn" title="Refresh quotes">
+                    <i class="fas fa-rotate"></i> Refresh
+                </button>
+            </div>
+        </div>
+        <div class="header-stats">
+            <div class="stat" id="marketStatus"><span class="dot dot-red"></span><span>Checking...</span></div>
+            <div class="stat" id="stockCount"><i class="fas fa-chart-bar" style="font-size:11px"></i><span>--</span></div>
+            <div class="stat" id="lastUpdated"><i class="fas fa-clock" style="font-size:11px"></i><span>Loading...</span></div>
+            <div class="stat" id="loadProgress"><i class="fas fa-spinner fa-spin" style="font-size:11px"></i><span>Initializing...</span></div>
+        </div>
+    </div>
+    <div class="progress-container" id="progressContainer">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+</header>
+<main class="dashboard">
+    <div class="stock-grid" id="stockGrid"></div>
+</main>
+<script>
+(function(){
+'use strict';
+
+// ═══════════════════════════════════════
+// CONFIGURATION
+// ═══════════════════════════════════════
+const FH_KEY = 'd76b4c9r01qm4b7tkbn0d76b4c9r01qm4b7tkbng';
+const FH = 'https://finnhub.io/api/v1';
+
+// Pure cybersecurity product companies (ordered by approx market cap)
+const STOCKS = [
+    'PANW','CRWD','FTNT','NET','ZS','CSCO','CHKP','OKTA','AKAM',
+    'TMICY','S','RBRK','VRNS','QLYS','NTSK','SAIL','TENB','RPD','RDWR'
+];
+
+const stockData = {};
+STOCKS.forEach(s => { stockData[s] = { symbol:s, profile:null, quote:null, news:null, recommendation:null, earnings:null, metrics:null, filings:null }; });
+
+let totalRequests = 0, completedRequests = 0;
+
+// Forex rates for converting non-USD metrics (ADRs like TMICY report in local currency)
+let fxRates = {};
+async function loadForexRates(){
+    try{
+        const r=await fetch('https://open.er-api.com/v6/latest/USD');
+        const d=await r.json();
+        if(d&&d.rates)fxRates=d.rates;
+    }catch{
+        fxRates={JPY:150,ILS:3.65,EUR:0.92,GBP:0.79,KRW:1350,TWD:32,INR:84};
+    }
+}
+function toUSD(val,currency){
+    if(val==null||isNaN(val))return val;
+    if(!currency||currency==='USD'||!fxRates[currency])return val;
+    return val/fxRates[currency];
+}
+function getCurrency(sym){
+    const p=stockData[sym]&&stockData[sym].profile;
+    return(p&&p.currency)?p.currency:'USD';
+}
+
+// ═══════════════════════════════════════
+// TOKEN BUCKET — Burst-friendly rate limiter
+// ═══════════════════════════════════════
+class TokenBucket {
+    constructor(capacity=55, refillPerMin=55){
+        this.tokens=capacity; this.cap=capacity; this.rate=refillPerMin; this.last=Date.now(); this.waiters=[];
+    }
+    _refill(){
+        const now=Date.now(), dt=now-this.last;
+        this.tokens=Math.min(this.cap, this.tokens+(dt/60000)*this.rate);
+        this.last=now;
+    }
+    async acquire(){
+        this._refill();
+        if(this.tokens>=1){ this.tokens--; return; }
+        const wait=(1-this.tokens)/(this.rate/60000);
+        await new Promise(r=>setTimeout(r, Math.ceil(wait)));
+        this._refill(); this.tokens--;
+    }
+}
+const bucket = new TokenBucket(55, 55);
+
+// ═══════════════════════════════════════
+// UTILITIES
+// ═══════════════════════════════════════
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function fmt$(n){if(n==null||isNaN(n))return'N/A';return'$'+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function fmtBig(n){if(n==null||isNaN(n))return'N/A';const a=Math.abs(n);if(a>=1e12)return'$'+(n/1e12).toFixed(2)+'T';if(a>=1e9)return'$'+(n/1e9).toFixed(2)+'B';if(a>=1e6)return'$'+(n/1e6).toFixed(2)+'M';if(a>=1e3)return'$'+(n/1e3).toFixed(1)+'K';return'$'+n.toFixed(2)}
+function fmtPct(n){if(n==null||isNaN(n))return'N/A';return(n>=0?'+':'')+n.toFixed(2)+'%'}
+function timeAgo(ts){const s=Math.floor(Date.now()/1000-ts);if(s<3600)return Math.floor(s/60)+'m ago';if(s<86400)return Math.floor(s/3600)+'h ago';return Math.floor(s/86400)+'d ago'}
+function today(){return new Date().toISOString().slice(0,10)}
+function daysAgo(d){const x=new Date();x.setDate(x.getDate()-d);return x.toISOString().slice(0,10)}
+function esc(s){if(!s)return'';const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+function isMarketOpen(){const n=new Date(),e=new Date(n.toLocaleString('en-US',{timeZone:'America/New_York'})),day=e.getDay(),t=e.getHours()*60+e.getMinutes();return day>0&&day<6&&t>=570&&t<960}
+
+function tick(){
+    completedRequests++;
+    const pct=Math.min(completedRequests/totalRequests*100,100);
+    document.getElementById('progressBar').style.width=pct+'%';
+    document.getElementById('loadProgress').querySelector('span').textContent=`Loading ${completedRequests}/${totalRequests}`;
+    if(completedRequests>=totalRequests){
+        document.getElementById('progressContainer').classList.add('done');
+        document.getElementById('loadProgress').innerHTML='<i class="fas fa-check-circle" style="font-size:11px;color:var(--green)"></i><span>All data loaded</span>';
+    }
+}
+
+// ═══════════════════════════════════════
+// FINNHUB API (burst via token bucket)
+// ═══════════════════════════════════════
+async function fhFetch(endpoint, params={}){
+    await bucket.acquire();
+    params.token=FH_KEY;
+    const url=`${FH}${endpoint}?${new URLSearchParams(params)}`;
+    try{
+        const r=await fetch(url);
+        if(r.status===429){await sleep(3000);return fhFetch(endpoint,params);}
+        if(!r.ok)return null;
+        return r.json();
+    }catch{return null;}
+}
+
+// ═══════════════════════════════════════
+// REVENUE: Finnhub financials-reported (SEC filings via Finnhub, no CORS issues)
+// ═══════════════════════════════════════
+function parseFilings(data){
+    if(!data||!data.data||!data.data.length)return null;
+    const filings=data.data.filter(f=>f.report&&f.report.ic&&f.report.ic.length).sort((a,b)=>{
+        const da=a.year*10+a.quarter, db=b.year*10+b.quarter;
+        return db-da;
+    });
+    if(!filings.length)return null;
+
+    function findRev(ic){
+        const keys=['Revenue','Revenues','SalesRevenueNet','RevenueFromContract'];
+        for(const item of ic){
+            const c=(item.concept||'').toLowerCase(),l=(item.label||'').toLowerCase();
+            if(keys.some(k=>c.includes(k.toLowerCase())||l.includes(k.toLowerCase()))){
+                if(item.value&&item.value>0)return item.value;
+            }
+        }
+        return null;
+    }
+
+    const latest=filings[0];
+    const latestRev=findRev(latest.report.ic);
+    if(!latestRev)return null;
+
+    // Find same quarter last year for YoY growth
+    let yoyGrowth=null,projection=null;
+    const sameQLY=filings.find(f=>f.quarter===latest.quarter&&f.year===latest.year-1);
+    if(sameQLY){
+        const prevRev=findRev(sameQLY.report.ic);
+        if(prevRev&&prevRev>0){
+            yoyGrowth=((latestRev-prevRev)/prevRev)*100;
+            // Project next quarter: find next Q last year and apply growth
+            const nextQLY=filings.find(f=>{
+                if(latest.quarter<4)return f.quarter===latest.quarter+1&&f.year===latest.year-1;
+                return f.quarter===1&&f.year===latest.year;
+            });
+            const base=nextQLY?findRev(nextQLY.report.ic):null;
+            projection=base?(base*(1+yoyGrowth/100)):(latestRev*(1+yoyGrowth/100));
+        }
+    }
+
+    return{latestRevenue:latestRev,quarter:latest.quarter,year:latest.year,yoyGrowth,projection};
+}
+
+// ═══════════════════════════════════════
+// CARD RENDERING
+// ═══════════════════════════════════════
+function createCard(symbol,idx){
+    const card=document.createElement('div');
+    card.className='stock-card';card.id=`card-${symbol}`;
+    card.style.animationDelay=(idx*40)+'ms';
+    card.innerHTML=`
+        <div class="card-header">
+            <div class="card-logo"><div class="skeleton skeleton-circle"></div></div>
+            <div class="card-company"><div class="skeleton skeleton-text short"></div><div class="skeleton skeleton-text" style="width:40%;height:10px"></div></div>
+        </div>
+        <div class="card-price-section"><div class="skeleton skeleton-price"></div><div class="skeleton skeleton-text" style="width:50%;height:10px"></div></div>
+        <div class="loading-section" id="analyst-${symbol}"><div class="section-title">Analyst Consensus</div><div class="skeleton skeleton-bar" style="width:80%"></div><div class="skeleton skeleton-bar" style="width:60%"></div><div class="skeleton skeleton-bar" style="width:40%"></div></div>
+        <div class="loading-section" id="news-${symbol}"><div class="section-title">Recent News</div><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text short"></div></div>
+        <div class="loading-section" id="fin-${symbol}"><div class="section-title">Financials</div><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short"></div></div>`;
+    return card;
+}
+
+function renderHeader(sym){
+    const d=stockData[sym],card=document.getElementById(`card-${sym}`);
+    if(!card)return;
+    const p=d.profile,q=d.quote;
+    const metric=d.metrics&&d.metrics.metric?d.metrics.metric:{};
+    const cur=getCurrency(sym);
+    const hdr=card.querySelector('.card-header');
+    const logo=p&&p.logo?`<img src="${esc(p.logo)}" alt="${esc(sym)}" onerror="this.parentElement.innerHTML='<i class=\\'fas fa-shield-halved fallback-icon\\'></i>'">`:'<i class="fas fa-shield-halved fallback-icon"></i>';
+    const name=(p&&p.name)?p.name:sym;
+    const mcapUSD=(p&&p.marketCapitalization)?toUSD(p.marketCapitalization*1e6,cur):null;
+    const mcapStr=mcapUSD?fmtBig(mcapUSD):'';
+    hdr.innerHTML=`<div class="card-logo">${logo}</div><div class="card-company"><div class="name" title="${esc(name)}">${esc(name)}</div><div class="symbol">${esc(sym)}${p&&p.exchange?' &middot; '+esc(p.exchange):''}</div></div>${mcapStr?'<div class="mkt-cap">'+mcapStr+'</div>':''}`;
+
+    if(q&&q.c){
+        const ps=card.querySelector('.card-price-section');
+        const c=q.c,o=q.o,diff=c-o,pct=o?((diff/o)*100):0;
+        let arrow,cls,glow;
+        if(diff>0.005){arrow='<i class="fas fa-arrow-up"></i>';cls='price-up';glow='glow-green';}
+        else if(diff<-0.005){arrow='<i class="fas fa-arrow-down"></i>';cls='price-down';glow='glow-red';}
+        else{arrow='<i class="fas fa-arrows-up-down"></i>';cls='price-flat';glow='glow-yellow';}
+        card.classList.remove('glow-green','glow-red','glow-yellow');card.classList.add(glow);
+        const mcapVal=mcapUSD?fmtBig(mcapUSD):'--';
+        const peVal=metric&&metric.peNormalizedAnnual?metric.peNormalizedAnnual.toFixed(1):(metric&&metric.peTTM?metric.peTTM.toFixed(1):'--');
+        const betaVal=metric&&metric.beta?metric.beta.toFixed(2):'--';
+        ps.innerHTML=`<div class="price-row"><span class="current-price">${fmt$(c)}</span><span class="price-arrow ${cls}">${arrow}</span><span class="price-change ${cls}">${(diff>=0?'+':'')+diff.toFixed(2)} (${fmtPct(pct)})</span></div><div class="open-price">Open: <span>${fmt$(o)}</span> &middot; High: <span>${fmt$(q.h)}</span> &middot; Low: <span>${fmt$(q.l)}</span></div><div class="price-stats"><div class="price-stat"><span class="price-stat-label">Market Cap</span><span class="price-stat-value">${mcapVal}</span></div><div class="price-stat"><span class="price-stat-label">P/E Ratio</span><span class="price-stat-value">${peVal}</span></div><div class="price-stat"><span class="price-stat-label">Beta</span><span class="price-stat-value">${betaVal}</span></div></div>`;
+    }
+}
+
+function renderAnalyst(sym){
+    const el=document.getElementById(`analyst-${sym}`);if(!el)return;
+    const rec=stockData[sym].recommendation;
+    if(!rec||!rec.length){el.innerHTML='<div class="section-title">Analyst Consensus</div><div class="empty-state">No analyst data available</div>';el.className='card-section';return;}
+    const l=rec[0],mx=Math.max(l.strongBuy||0,l.buy||0,l.hold||0,l.sell||0,l.strongSell||0,1);
+    const rows=[{l:'Strong Buy',v:l.strongBuy||0,c:'bar-strong-buy'},{l:'Buy',v:l.buy||0,c:'bar-buy'},{l:'Hold',v:l.hold||0,c:'bar-hold'},{l:'Sell',v:l.sell||0,c:'bar-sell'},{l:'Strong Sell',v:l.strongSell||0,c:'bar-strong-sell'}];
+    el.innerHTML=`<div class="section-title">Analyst Consensus <span style="color:var(--text-muted);font-weight:400;text-transform:none;letter-spacing:0">(${l.period||''})</span></div>${rows.map(r=>`<div class="analyst-row"><span class="analyst-label">${r.l}</span><div class="analyst-bar-track"><div class="analyst-bar-fill ${r.c}" style="width:${(r.v/mx)*100}%"></div></div><span class="analyst-count">${r.v}</span></div>`).join('')}`;
+    el.className='card-section fade-in';
+}
+
+function renderNews(sym){
+    const el=document.getElementById(`news-${sym}`);if(!el)return;
+    const news=stockData[sym].news;
+    if(!news||!news.length){el.innerHTML='<div class="section-title">Recent News</div><div class="empty-state">No recent news available</div>';el.className='card-section';return;}
+    const items=news.slice(0,5);
+    el.innerHTML=`<div class="section-title">Recent News</div>${items.map(n=>`<div class="news-item"><i class="fas fa-circle news-bullet" style="margin-top:6px"></i><div class="news-content"><a href="${esc(n.url)}" target="_blank" rel="noopener" class="news-headline">${esc(n.headline)}</a><div class="news-meta"><span>${esc(n.source)}</span>${n.datetime?'<span>'+timeAgo(n.datetime)+'</span>':''}</div></div></div>`).join('')}`;
+    el.className='card-section fade-in';
+}
+
+function renderFinancials(sym){
+    const el=document.getElementById(`fin-${sym}`);if(!el)return;
+    const d=stockData[sym], earn=d.earnings, met=d.metrics, fil=d.filings;
+    const metric=met&&met.metric?met.metric:{};
+    const profile=d.profile||{};
+    const shares=profile.shareOutstanding||null; // millions
+    const cur=getCurrency(sym); // detect non-USD (e.g. JPY for TMICY)
+
+    // 10-Q / EPS from Finnhub earnings (convert to USD if needed)
+    let tenQ='N/A',epsInfo='';
+    if(earn&&earn.length){
+        const q=earn[0];
+        tenQ=`Q${q.quarter||'?'} ${q.year||''}`;
+        if(q.period)tenQ+=` (${q.period})`;
+        const actUSD=q.actual!=null?toUSD(q.actual,cur):null;
+        const estUSD=q.estimate!=null?toUSD(q.estimate,cur):null;
+        const act=actUSD!=null?'$'+actUSD.toFixed(2):'N/A';
+        const est=estUSD!=null?'$'+estUSD.toFixed(2):'N/A';
+        let surp='';
+        if(q.surprisePercent!=null){const sp=q.surprisePercent;surp=`<span style="color:${sp>=0?'var(--green)':'var(--red)'};font-size:10px;font-weight:600">${sp>=0?'Beat':'Missed'} by ${Math.abs(sp).toFixed(1)}%</span>`;}
+        epsInfo=`EPS: ${act} vs Est: ${est} ${surp}`;
+    }
+
+    // Quarterly revenue — try multiple sources
+    let qRev='N/A',qRevLabel='Quarterly Revenue',qRevNum=0;
+    let projection='N/A';
+    let growthInfo='';
+
+    // Source 1: Finnhub financials-reported (parsed SEC filings)
+    if(fil&&fil.latestRevenue){
+        qRevNum=fil.latestRevenue;
+        qRev=fmtBig(qRevNum);
+        qRevLabel=`Q${fil.quarter} FY${fil.year} Revenue`;
+        if(fil.yoyGrowth!=null)growthInfo=`<div class="financial-sub">YoY Growth: <span style="color:${fil.yoyGrowth>=0?'var(--green)':'var(--red)'};">${fmtPct(fil.yoyGrowth)}</span></div>`;
+        if(fil.projection)projection=fmtBig(fil.projection)+' (est)';
+    }
+    // Source 2: Finnhub metric quarterly series (may be premium)
+    if(!qRevNum){
+        const series=met&&met.series&&met.series.quarterly?met.series.quarterly:{};
+        if(series.revenue&&series.revenue.length>0){
+            qRevNum=series.revenue[0].v;
+            qRev=fmtBig(qRevNum);
+            qRevLabel=`Q Revenue (${series.revenue[0].period||'latest'})`;
+            if(series.revenue.length>=5){
+                const g=((series.revenue[0].v-series.revenue[4].v)/series.revenue[4].v)*100;
+                growthInfo=`<div class="financial-sub">YoY Growth: <span style="color:${g>=0?'var(--green)':'var(--red)'};">${fmtPct(g)}</span></div>`;
+                projection=fmtBig(series.revenue[0].v*(1+g/100))+' (est)';
+            }
+        }
+    }
+    // Source 3: Calculate from revenuePerShareTTM × sharesOutstanding (from profile), convert to USD
+    if(!qRevNum&&metric.revenuePerShareTTM&&shares){
+        qRevNum=toUSD((metric.revenuePerShareTTM*shares*1e6)/4,cur);
+        qRev=fmtBig(qRevNum);
+        qRevLabel='Q Revenue (est. from TTM)';
+    }
+    // Source 4: Calculate from market cap and P/S ratio, convert to USD
+    if(!qRevNum&&metric.psTTM&&profile.marketCapitalization){
+        const ttmRev=toUSD((profile.marketCapitalization*1e6)/metric.psTTM,cur);
+        qRevNum=ttmRev/4;
+        qRev=fmtBig(qRevNum);
+        qRevLabel='Q Revenue (est. from P/S)';
+    }
+
+    // Projection fallback: use growth rates from metric
+    if(projection==='N/A'&&qRevNum>0){
+        if(metric.revenueGrowthQuarterlyYoy!=null){
+            projection=fmtBig(qRevNum*(1+metric.revenueGrowthQuarterlyYoy/100))+' (est)';
+            if(!growthInfo)growthInfo=`<div class="financial-sub">YoY Growth: <span style="color:${metric.revenueGrowthQuarterlyYoy>=0?'var(--green)':'var(--red)'};">${fmtPct(metric.revenueGrowthQuarterlyYoy)}</span></div>`;
+        }else if(metric.revenueGrowthTTMYoy!=null){
+            projection=fmtBig(qRevNum*(1+metric.revenueGrowthTTMYoy/100))+' (est)';
+        }
+    }
+
+    // 52-week range (convert to USD for ADRs)
+    let wk52='';
+    if(metric['52WeekHigh']!=null&&metric['52WeekLow']!=null){
+        const lo=toUSD(metric['52WeekLow'],cur),hi=toUSD(metric['52WeekHigh'],cur);
+        wk52=`${fmt$(lo)} - ${fmt$(hi)}`;
+    }
+
+    el.innerHTML=`<div class="section-title">Financials</div><div class="financial-grid">
+        <div class="financial-item full-width"><div class="financial-label">Latest 10-Q</div><div class="financial-value small">${esc(tenQ)}</div>${epsInfo?'<div class="financial-sub">'+epsInfo+'</div>':''}</div>
+        <div class="financial-item"><div class="financial-label">${esc(qRevLabel)}</div><div class="financial-value">${qRev}</div>${growthInfo}</div>
+        <div class="financial-item"><div class="financial-label">Next Q Projection</div><div class="financial-value">${projection}</div></div>
+        ${wk52?'<div class="financial-item full-width"><div class="financial-label">52-Week Range</div><div class="financial-value small">'+wk52+'</div></div>':''}
+    </div>`;
+    el.className='card-section fade-in';
+}
+
+// ═══════════════════════════════════════
+// SEARCH & SORT
+// ═══════════════════════════════════════
+function filterCards(){
+    const q=document.getElementById('searchInput').value.toLowerCase().trim();
+    const grid=document.getElementById('stockGrid');
+    let vis=0;
+    STOCKS.forEach(s=>{
+        const card=document.getElementById(`card-${s}`);if(!card)return;
+        const p=stockData[s].profile,name=p?(p.name||'').toLowerCase():'';
+        if(!q||s.toLowerCase().includes(q)||name.includes(q)){card.classList.remove('hidden');vis++;}
+        else card.classList.add('hidden');
+    });
+    let nr=document.getElementById('noResults');
+    if(!vis){if(!nr){nr=document.createElement('div');nr.id='noResults';nr.className='no-results';nr.innerHTML='<i class="fas fa-search"></i><p>No stocks match your search</p>';grid.appendChild(nr);}nr.classList.remove('hidden');}
+    else if(nr)nr.classList.add('hidden');
+}
+
+function sortCards(){
+    const by=document.getElementById('sortSelect').value;
+    const grid=document.getElementById('stockGrid');
+    const cards=Array.from(grid.querySelectorAll('.stock-card'));
+    cards.sort((a,b)=>{
+        const sA=a.id.replace('card-',''),sB=b.id.replace('card-','');
+        const dA=stockData[sA],dB=stockData[sB];
+        switch(by){
+            case 'mcap-desc':{const mA=dA.profile?toUSD((dA.profile.marketCapitalization||0)*1e6,getCurrency(sA)):0;const mB=dB.profile?toUSD((dB.profile.marketCapitalization||0)*1e6,getCurrency(sB)):0;return mB-mA;}
+            case 'name':{const nA=dA.profile?(dA.profile.name||sA):sA;const nB=dB.profile?(dB.profile.name||sB):sB;return nA.localeCompare(nB);}
+            case 'symbol':return sA.localeCompare(sB);
+            case 'price-desc':{return(dB.quote?dB.quote.c:0)-(dA.quote?dA.quote.c:0);}
+            case 'price-asc':{return(dA.quote?dA.quote.c:0)-(dB.quote?dB.quote.c:0);}
+            case 'change-desc':{const cA=dA.quote?((dA.quote.c-dA.quote.o)/(dA.quote.o||1))*100:0;const cB=dB.quote?((dB.quote.c-dB.quote.o)/(dB.quote.o||1))*100:0;return cB-cA;}
+            case 'change-asc':{const cA=dA.quote?((dA.quote.c-dA.quote.o)/(dA.quote.o||1))*100:0;const cB=dB.quote?((dB.quote.c-dB.quote.o)/(dB.quote.o||1))*100:0;return cA-cB;}
+            default:return 0;
+        }
+    });
+    cards.forEach(c=>grid.appendChild(c));
+}
+
+// ═══════════════════════════════════════
+// DATA LOADING (parallel burst approach)
+// ═══════════════════════════════════════
+async function loadAll(){
+    // Fetch forex rates first (for ADR currency conversion)
+    await loadForexRates();
+    totalRequests=STOCKS.length*7;
+    document.getElementById('stockCount').querySelector('span').textContent=STOCKS.length+' stocks tracked';
+
+    // Phase 1 & 2 fire concurrently — token bucket handles rate limiting via burst
+    const allPromises=STOCKS.map(async sym=>{
+        // Finnhub: profile + quote (critical, show first)
+        const [profile,quote]=await Promise.all([
+            fhFetch('/stock/profile2',{symbol:sym}).then(r=>{tick();return r;}),
+            fhFetch('/quote',{symbol:sym}).then(r=>{tick();return r;})
+        ]);
+        stockData[sym].profile=profile;
+        stockData[sym].quote=quote;
+        renderHeader(sym);
+
+        // Finnhub: recommendation + news + earnings + metrics (parallel burst)
+        const [rec,news,earn,met]=await Promise.all([
+            fhFetch('/stock/recommendation',{symbol:sym}).then(r=>{tick();return r;}),
+            fhFetch('/company-news',{symbol:sym,from:daysAgo(30),to:today()}).then(r=>{tick();return r;}),
+            fhFetch('/stock/earnings',{symbol:sym}).then(r=>{tick();return r;}),
+            fhFetch('/stock/metric',{symbol:sym,metric:'all'}).then(r=>{tick();return r;})
+        ]);
+        stockData[sym].recommendation=rec; renderAnalyst(sym);
+        stockData[sym].news=news; renderNews(sym);
+        stockData[sym].earnings=earn;
+        stockData[sym].metrics=met;
+        renderHeader(sym); // re-render with P/E, Beta now available
+
+        // Finnhub: SEC filings for quarterly revenue (financials-reported)
+        const filRaw=await fhFetch('/stock/financials-reported',{symbol:sym,freq:'quarterly'}).then(r=>{tick();return r;});
+        stockData[sym].filings=parseFilings(filRaw);
+        renderFinancials(sym);
+    });
+
+    await Promise.all(allPromises);
+
+    // Sort by market cap after all data loaded
+    sortCards();
+    document.getElementById('lastUpdated').querySelector('span').textContent=
+        'Updated '+new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+}
+
+async function refresh(){
+    const btn=document.getElementById('refreshBtn');
+    btn.disabled=true;btn.innerHTML='<i class="fas fa-spinner fa-spin"></i> Refreshing...';
+    document.getElementById('progressContainer').classList.remove('done');
+    totalRequests=STOCKS.length;completedRequests=0;
+    document.getElementById('progressBar').style.width='0%';
+    await Promise.all(STOCKS.map(async sym=>{
+        const q=await fhFetch('/quote',{symbol:sym});
+        tick();
+        if(q){stockData[sym].quote=q;renderHeader(sym);}
+    }));
+    sortCards();
+    document.getElementById('lastUpdated').querySelector('span').textContent=
+        'Updated '+new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+    btn.disabled=false;btn.innerHTML='<i class="fas fa-rotate"></i> Refresh';
+}
+
+// ═══════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════
+function init(){
+    const grid=document.getElementById('stockGrid');
+    STOCKS.forEach((s,i)=>grid.appendChild(createCard(s,i)));
+
+    const ms=document.getElementById('marketStatus');
+    if(isMarketOpen())ms.innerHTML='<span class="dot dot-green"></span><span>Market Open</span>';
+    else ms.innerHTML='<span class="dot dot-red"></span><span>Market Closed</span>';
+    setInterval(()=>{if(isMarketOpen())ms.innerHTML='<span class="dot dot-green"></span><span>Market Open</span>';else ms.innerHTML='<span class="dot dot-red"></span><span>Market Closed</span>';},60000);
+
+    document.getElementById('searchInput').addEventListener('input',filterCards);
+    document.getElementById('sortSelect').addEventListener('change',sortCards);
+    document.getElementById('refreshBtn').addEventListener('click',refresh);
+
+    loadAll();
+    setInterval(refresh,300000);
+}
+
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
+</body>
+</html>
