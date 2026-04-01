@@ -197,7 +197,12 @@
 // ═══════════════════════════════════════
 // CONFIGURATION
 // ═══════════════════════════════════════
-const FH_KEY = 'd76b4c9r01qm4b7tkbn0d76b4c9r01qm4b7tkbng';
+// 3 Finnhub API keys — load balanced via round-robin token buckets (3x throughput)
+const FH_KEYS = [
+    'd76b4c9r01qm4b7tkbn0d76b4c9r01qm4b7tkbng',
+    'd76c3e1r01qm4b7tnnigd76c3e1r01qm4b7tnnj0',
+    'd76c3npr01qm4b7tnongd76c3npr01qm4b7tnoo0'
+];
 const FH = 'https://finnhub.io/api/v1';
 
 // Pure cybersecurity product companies (ordered by approx market cap)
@@ -233,17 +238,18 @@ function getCurrency(sym){
 }
 
 // ═══════════════════════════════════════
-// TOKEN BUCKET — Burst-friendly rate limiter
+// TOKEN BUCKET POOL — Each key gets its own bucket, 3x throughput
 // ═══════════════════════════════════════
 class TokenBucket {
     constructor(capacity=55, refillPerMin=55){
-        this.tokens=capacity; this.cap=capacity; this.rate=refillPerMin; this.last=Date.now(); this.waiters=[];
+        this.tokens=capacity; this.cap=capacity; this.rate=refillPerMin; this.last=Date.now();
     }
     _refill(){
         const now=Date.now(), dt=now-this.last;
         this.tokens=Math.min(this.cap, this.tokens+(dt/60000)*this.rate);
         this.last=now;
     }
+    available(){ this._refill(); return this.tokens; }
     async acquire(){
         this._refill();
         if(this.tokens>=1){ this.tokens--; return; }
@@ -252,7 +258,15 @@ class TokenBucket {
         this._refill(); this.tokens--;
     }
 }
-const bucket = new TokenBucket(55, 55);
+// One bucket per key — picks the key with the most available tokens
+const keyPool = FH_KEYS.map(key => ({ key, bucket: new TokenBucket(55, 55) }));
+async function acquireKey(){
+    // Pick the key with the most tokens available (least contention)
+    keyPool.sort((a,b) => b.bucket.available() - a.bucket.available());
+    const best = keyPool[0];
+    await best.bucket.acquire();
+    return best.key;
+}
 
 // ═══════════════════════════════════════
 // UTILITIES
@@ -279,15 +293,15 @@ function tick(){
 }
 
 // ═══════════════════════════════════════
-// FINNHUB API (burst via token bucket)
+// FINNHUB API (load-balanced across 3 keys)
 // ═══════════════════════════════════════
 async function fhFetch(endpoint, params={}){
-    await bucket.acquire();
-    params.token=FH_KEY;
+    const key=await acquireKey();
+    params.token=key;
     const url=`${FH}${endpoint}?${new URLSearchParams(params)}`;
     try{
         const r=await fetch(url);
-        if(r.status===429){await sleep(3000);return fhFetch(endpoint,params);}
+        if(r.status===429){await sleep(2000);return fhFetch(endpoint,params);}
         if(!r.ok)return null;
         return r.json();
     }catch{return null;}
