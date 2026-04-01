@@ -487,8 +487,8 @@ function renderFinancials(sym){
     }
 
     // Quarterly revenue — try multiple sources
-    let qRev='N/A',qRevLabel='Quarterly Revenue',qRevNum=0;
-    let projection='N/A';
+    let qRev='N/A',qRevLabel='Quarterly Revenue',qRevNum=0,qRevSrc='';
+    let projection='N/A',projSrc='';
     let growthInfo='';
 
     // Source 1: Finnhub financials-reported (parsed SEC filings)
@@ -496,8 +496,9 @@ function renderFinancials(sym){
         qRevNum=fil.latestRevenue;
         qRev=fmtBig(qRevNum);
         qRevLabel=`Q${fil.quarter} FY${fil.year} Revenue`;
+        qRevSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-database" style="font-size:8px"></i> SEC filing</div>';
         if(fil.yoyGrowth!=null)growthInfo=`<div class="financial-sub">YoY Growth: <span style="color:${fil.yoyGrowth>=0?'var(--green)':'var(--red)'};">${fmtPct(fil.yoyGrowth)}</span></div>`;
-        if(fil.projection)projection=fmtBig(fil.projection)+' (est)';
+        if(fil.projection){projection=fmtBig(fil.projection)+' (est)';projSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-calculator" style="font-size:8px"></i> YoY growth applied to prior Q</div>';}
     }
     // Source 2: Finnhub metric quarterly series (may be premium)
     if(!qRevNum){
@@ -506,10 +507,12 @@ function renderFinancials(sym){
             qRevNum=series.revenue[0].v;
             qRev=fmtBig(qRevNum);
             qRevLabel=`Q Revenue (${series.revenue[0].period||'latest'})`;
+            qRevSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-chart-line" style="font-size:8px"></i> Finnhub metric series</div>';
             if(series.revenue.length>=5){
                 const g=((series.revenue[0].v-series.revenue[4].v)/series.revenue[4].v)*100;
                 growthInfo=`<div class="financial-sub">YoY Growth: <span style="color:${g>=0?'var(--green)':'var(--red)'};">${fmtPct(g)}</span></div>`;
                 projection=fmtBig(series.revenue[0].v*(1+g/100))+' (est)';
+                projSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-calculator" style="font-size:8px"></i> Series YoY growth</div>';
             }
         }
     }
@@ -518,6 +521,7 @@ function renderFinancials(sym){
         qRevNum=toUSD((metric.revenuePerShareTTM*shares*1e6)/4,cur);
         qRev=fmtBig(qRevNum);
         qRevLabel='Q Revenue (est. from TTM)';
+        qRevSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-calculator" style="font-size:8px"></i> TTM rev/share &times; shares &divide; 4</div>';
     }
     // Source 4: Calculate from market cap and P/S ratio, convert to USD
     if(!qRevNum&&metric.psTTM&&profile.marketCapitalization){
@@ -525,40 +529,47 @@ function renderFinancials(sym){
         qRevNum=ttmRev/4;
         qRev=fmtBig(qRevNum);
         qRevLabel='Q Revenue (est. from P/S)';
+        qRevSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-calculator" style="font-size:8px"></i> Market cap &divide; P/S &divide; 4</div>';
     }
 
     // Projection fallback: use growth rates from metric
     if(projection==='N/A'&&qRevNum>0){
         if(metric.revenueGrowthQuarterlyYoy!=null){
             projection=fmtBig(qRevNum*(1+metric.revenueGrowthQuarterlyYoy/100))+' (est)';
+            projSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-calculator" style="font-size:8px"></i> Q rev &times; quarterly YoY growth</div>';
             if(!growthInfo)growthInfo=`<div class="financial-sub">YoY Growth: <span style="color:${metric.revenueGrowthQuarterlyYoy>=0?'var(--green)':'var(--red)'};">${fmtPct(metric.revenueGrowthQuarterlyYoy)}</span></div>`;
         }else if(metric.revenueGrowthTTMYoy!=null){
             projection=fmtBig(qRevNum*(1+metric.revenueGrowthTTMYoy/100))+' (est)';
+            projSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-calculator" style="font-size:8px"></i> Q rev &times; TTM YoY growth</div>';
         }
     }
 
     // Annual revenue — from filings or Finnhub TTM
-    let annRev='N/A',annRevLabel='Annual Revenue',projAnnRev='N/A',projAnnLabel='FY Projection';
+    let annRev='N/A',annRevLabel='Annual Revenue',annSrc='';
+    let projAnnRev='N/A',projAnnLabel='FY Projection',projAnnSrc='';
     if(fil&&fil.annualRev){
         annRev=fmtBig(toUSD(fil.annualRev,cur));
         annRevLabel=`FY${fil.annualFY} Revenue`;
+        annSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-database" style="font-size:8px"></i> SEC filings (Q1-Q4 sum)</div>';
     }else if(metric.revenuePerShareTTM&&shares){
         annRev=fmtBig(toUSD(metric.revenuePerShareTTM*shares*1e6,cur));
         annRevLabel='Annual Revenue (TTM)';
+        annSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-calculator" style="font-size:8px"></i> TTM rev/share &times; shares</div>';
     }else if(metric.psTTM&&profile.marketCapitalization){
         annRev=fmtBig(toUSD((profile.marketCapitalization*1e6)/metric.psTTM,cur));
         annRevLabel='Annual Revenue (TTM est.)';
+        annSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-calculator" style="font-size:8px"></i> Market cap &divide; P/S ratio</div>';
     }
     // Projected FY revenue
     if(fil&&fil.projAnnualRev){
         projAnnRev=fmtBig(toUSD(fil.projAnnualRev,cur));
         projAnnLabel=`FY${fil.projFY} Projection`;
+        projAnnSrc='<div class="financial-sub" style="opacity:0.6"><i class="fas fa-calculator" style="font-size:8px"></i> Reported Q\'s + YoY growth on remaining</div>';
     }else if(annRev!=='N/A'){
-        // Fallback: apply YoY growth to annual
         const growthRate=fil&&fil.yoyGrowth!=null?fil.yoyGrowth:(metric.revenueGrowthTTMYoy!=null?metric.revenueGrowthTTMYoy:null);
         if(growthRate!=null){
             const annVal=fil&&fil.annualRev?toUSD(fil.annualRev,cur):(metric.revenuePerShareTTM&&shares?toUSD(metric.revenuePerShareTTM*shares*1e6,cur):null);
-            if(annVal)projAnnRev=fmtBig(annVal*(1+growthRate/100))+' (est)';
+            if(annVal){projAnnRev=fmtBig(annVal*(1+growthRate/100))+' (est)';projAnnSrc=`<div class="financial-sub" style="opacity:0.6"><i class="fas fa-calculator" style="font-size:8px"></i> Annual rev &times; ${fmtPct(growthRate)} YoY</div>`;}
         }
     }
 
@@ -571,10 +582,10 @@ function renderFinancials(sym){
 
     el.innerHTML=`<div class="section-title">Financials</div><div class="financial-grid">
         <div class="financial-item full-width"><div class="financial-label">Latest 10-Q</div><div class="financial-value small">${esc(tenQ)}</div>${epsInfo?'<div class="financial-sub">'+epsInfo+'</div>':''}</div>
-        <div class="financial-item"><div class="financial-label">${esc(qRevLabel)}</div><div class="financial-value">${qRev}</div>${growthInfo}</div>
-        <div class="financial-item"><div class="financial-label">Next Q Projection</div><div class="financial-value">${projection}</div></div>
-        <div class="financial-item"><div class="financial-label">${esc(annRevLabel)}</div><div class="financial-value">${annRev}</div></div>
-        <div class="financial-item"><div class="financial-label">${esc(projAnnLabel)}</div><div class="financial-value">${projAnnRev}</div></div>
+        <div class="financial-item"><div class="financial-label">${esc(qRevLabel)}</div><div class="financial-value">${qRev}</div>${growthInfo}${qRevSrc}</div>
+        <div class="financial-item"><div class="financial-label">Next Q Projection</div><div class="financial-value">${projection}</div>${projSrc}</div>
+        <div class="financial-item"><div class="financial-label">${esc(annRevLabel)}</div><div class="financial-value">${annRev}</div>${annSrc}</div>
+        <div class="financial-item"><div class="financial-label">${esc(projAnnLabel)}</div><div class="financial-value">${projAnnRev}</div>${projAnnSrc}</div>
         ${wk52?'<div class="financial-item full-width"><div class="financial-label">52-Week Range</div><div class="financial-value small">'+wk52+'</div></div>':''}
     </div>`;
     el.className='card-section fade-in';
